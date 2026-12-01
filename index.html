@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>포모도로 타이머</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font-family: "Pretendard", "Malgun Gothic", system-ui, sans-serif; }
+
+  /* ───── 장면(화면 전체) ───── */
+  .scene { position: relative; min-height: 100vh; overflow: hidden; display: flex; align-items: center; justify-content: center; padding: 110px 20px 120px; transition: background .5s ease, color .5s ease; }
+  .blob, .deco, .leaf { display: none; }
+
+  /* ───── 알약 모양 바(스타일 선택 · 배경 소리) ───── */
+  .pill { position: absolute; left: 50%; transform: translateX(-50%); z-index: 10; display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 999px; }
+  .picker { top: 28px; }
+  .sound { bottom: 28px; }
+  .pill button {
+    font: inherit; font-size: 14px; font-weight: 600; border: 0; cursor: pointer; white-space: nowrap;
+    padding: 10px 16px; border-radius: 999px; background: transparent; color: inherit; opacity: .7;
+    transition: background .25s, opacity .25s, box-shadow .25s;
+  }
+  .pill button:hover, .pill button[aria-pressed="true"] { opacity: 1; }
+  .sound .icon { padding: 0 6px 0 12px; font-size: 14px; opacity: .8; white-space: nowrap; }
+  .sound input[type=range] { width: 90px; margin: 0 12px 0 6px; accent-color: currentColor; }
+
+  /* ───── 타이머 공통 ───── */
+  .card { position: relative; width: 380px; padding: 34px 30px 28px; display: flex; flex-direction: column; align-items: center; gap: 22px; transition: all .5s ease; }
+  .label { font-size: 14px; letter-spacing: 1px; font-weight: 600; }
+  .cycle { display: flex; gap: 6px; margin-top: -12px; }
+  .cycle i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; opacity: .2; transition: opacity .3s; }
+  .cycle i.on { opacity: .85; }
+  .dial { position: relative; width: 240px; height: 240px; border-radius: 50%; display: flex; align-items: center; justify-content: center; transition: all .5s ease; }
+  .dial svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+  .bar { transition: stroke-dashoffset .3s linear, stroke .5s; }
+  .center { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; }
+  .time { font-size: 58px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .status { font-size: 14px; margin-top: 2px; }
+  .buttons { display: flex; gap: 12px; }
+  .btn { font: inherit; font-size: 15px; font-weight: 600; border: 0; cursor: pointer; padding: 13px 20px; transition: transform .15s ease, box-shadow .15s ease, background .2s; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .today { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; }
+  .today .tomatoes { font-size: 20px; letter-spacing: 2px; min-height: 26px; }
+  .today .empty { font-size: 13px; opacity: .6; letter-spacing: 0; }
+
+  /* ───── 1. 글래스모피즘 ───── */
+  .s1 { background: #1c1f3a; color: #fff; }
+  .s1 .blob { display: block; position: absolute; border-radius: 50%; animation: drift 16s ease-in-out infinite alternate; transition: background 1s; }
+  .s1 .a { width: 46vw; height: 46vw; max-width: 560px; max-height: 560px; background: #7b5cff; top: -10%; left: 12%; }
+  .s1 .b { width: 40vw; height: 40vw; max-width: 480px; max-height: 480px; background: #ff5c8a; bottom: -12%; right: 14%; animation-duration: 20s; }
+  .s1 .c { width: 24vw; height: 24vw; max-width: 300px; max-height: 300px; background: #36d1c4; top: 45%; left: 46%; animation-duration: 24s; animation-direction: alternate-reverse; }
+  .s1.brk .a { background: #2bb3a3; } .s1.brk .b { background: #5aa9ff; } .s1.brk .c { background: #b6f09c; }
+  @keyframes drift { 0% { transform: translate(0,0) scale(1); } 50% { transform: translate(60px,-40px) scale(1.1); } 100% { transform: translate(-40px,50px) scale(.95); } }
+  .s1 .card, .s1 .pill {
+    background: rgba(255,255,255,.12);
+    backdrop-filter: blur(22px) saturate(160%); -webkit-backdrop-filter: blur(22px) saturate(160%);
+    border: 1px solid rgba(255,255,255,.3);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 24px 60px rgba(0,0,0,.3);
+  }
+  .s1 .card { border-radius: 32px; }
+  .s1 .pill button[aria-pressed="true"] { background: rgba(255,255,255,.9); color: #3b2a9e; }
+  .s1 .status, .s1 .today { color: rgba(255,255,255,.75); }
+  .s1 .track { stroke: rgba(255,255,255,.15); }
+  .s1 .bar { stroke: #fff; }
+  .s1 .btn { color: #fff; border-radius: 999px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.3); }
+  .s1 .btn.main { background: rgba(255,255,255,.9); color: #3b2a9e; }
+  .s1 .btn:hover:not(:disabled) { transform: translateY(-1px); background: rgba(255,255,255,.24); }
+  .s1 .btn.main:hover:not(:disabled) { background: #fff; }
+
+  /* ───── 2. 뉴모피즘 ───── */
+  .s2 { background: #e4e8ef; color: #4a5568; }
+  .s2 .pill { background: #e4e8ef; box-shadow: inset 4px 4px 8px #c3c8d2, inset -4px -4px 8px #ffffff; }
+  .s2 .pill button[aria-pressed="true"] { color: #e0603d; box-shadow: 4px 4px 8px #c3c8d2, -4px -4px 8px #ffffff; }
+  .s2 .card { border-radius: 36px; background: #e4e8ef; box-shadow: 16px 16px 34px #c3c8d2, -16px -16px 34px #ffffff; }
+  .s2 .label { color: #6b7587; }
+  .s2 .dial { background: #e4e8ef; box-shadow: inset 10px 10px 20px #c3c8d2, inset -10px -10px 20px #ffffff; }
+  .s2 .dial::after { content: ""; position: absolute; inset: 32px; border-radius: 50%; background: #e4e8ef; box-shadow: 8px 8px 16px #c3c8d2, -8px -8px 16px #ffffff; }
+  .s2 .time { font-size: 46px; color: #3d4757; }
+  .s2 .status, .s2 .today { color: #8a94a6; }
+  .s2 .track { stroke: transparent; }
+  .s2 .bar { stroke: #ff7a59; }
+  .s2.brk .bar { stroke: #2fb38a; }
+  .s2.brk .pill button[aria-pressed="true"], .s2.brk .btn.main { color: #1f9a74; }
+  .s2 .btn { border-radius: 16px; background: #e4e8ef; color: #4a5568; box-shadow: 6px 6px 12px #c3c8d2, -6px -6px 12px #ffffff; }
+  .s2 .btn.main { color: #e0603d; }
+  .s2 .btn:active:not(:disabled) { box-shadow: inset 5px 5px 10px #c3c8d2, inset -5px -5px 10px #ffffff; }
+  .s2 .btn:disabled { opacity: .55; box-shadow: inset 4px 4px 8px #c3c8d2, inset -4px -4px 8px #ffffff; }
+
+  /* ───── 3. 클레이모피즘 ───── */
+  .s3 { background: #ffe9e0; color: #6b2a17; }
+  .s3.brk { background: #e3f6e6; color: #22553a; }
+  .s3 .deco { display: block; position: absolute; border-radius: 50%; }
+  .s3 .d1 { width: 120px; height: 120px; background: #c9f2d8; top: 14%; left: 18%; box-shadow: inset -10px -10px 20px rgba(0,0,0,.08), inset 10px 10px 20px rgba(255,255,255,.7); }
+  .s3 .d2 { width: 80px; height: 80px; background: #ffd5f0; bottom: 18%; right: 20%; box-shadow: inset -8px -8px 14px rgba(0,0,0,.08), inset 8px 8px 14px rgba(255,255,255,.7); }
+  .s3 .d3 { width: 50px; height: 50px; background: #ffe58a; top: 22%; right: 26%; box-shadow: inset -6px -6px 10px rgba(0,0,0,.08), inset 6px 6px 10px rgba(255,255,255,.7); }
+  .s3 .pill { background: #fff6f2; box-shadow: 0 10px 24px rgba(214,110,80,.2), inset -4px -4px 10px rgba(214,110,80,.12), inset 4px 4px 10px rgba(255,255,255,.9); }
+  .s3 .pill button[aria-pressed="true"] { background: #ff8a65; color: #fff; box-shadow: inset -3px -3px 6px rgba(150,40,10,.25), inset 3px 3px 6px rgba(255,220,200,.6); }
+  .s3.brk .pill button[aria-pressed="true"] { background: #6cc28a; }
+  .s3 .card { border-radius: 48px; background: #fff6f2; box-shadow: 0 30px 50px rgba(214,110,80,.25), inset -10px -10px 24px rgba(214,110,80,.14), inset 10px 10px 24px rgba(255,255,255,.9); }
+  .s3.brk .card, .s3.brk .pill { background: #f6fff7; }
+  .s3 .label { color: #c0603e; }
+  .s3.brk .label { color: #2f8a57; }
+  .s3 .dial { background: #ff8a65; box-shadow: 0 18px 30px rgba(230,90,50,.35), inset -14px -14px 28px rgba(150,40,10,.28), inset 14px 14px 28px rgba(255,220,200,.75); }
+  .s3.brk .dial { background: #6cc28a; box-shadow: 0 18px 30px rgba(60,150,90,.35), inset -14px -14px 28px rgba(20,90,40,.28), inset 14px 14px 28px rgba(220,255,225,.75); }
+  .s3 .leaf { display: block; position: absolute; top: -14px; left: 50%; transform: translateX(-50%) rotate(-8deg); width: 58px; height: 30px; border-radius: 50% 50% 14px 14px; background: #7cc95b; box-shadow: inset -4px -4px 8px rgba(0,0,0,.15), inset 4px 4px 8px rgba(255,255,255,.5); z-index: 2; }
+  .s3 .time { color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.18); font-size: 54px; }
+  .s3 .status { color: rgba(255,255,255,.88); font-weight: 600; }
+  .s3 .track { stroke: rgba(255,255,255,.25); }
+  .s3 .bar { stroke: #fff; }
+  .s3 .btn { border-radius: 22px; color: #6b2a17; background: #ffd9c8; box-shadow: 0 8px 14px rgba(214,110,80,.25), inset -4px -4px 8px rgba(150,60,30,.15), inset 4px 4px 8px rgba(255,255,255,.8); }
+  .s3.brk .btn { color: #22553a; background: #d3f0dc; }
+  .s3 .btn.main { background: #7cc95b; color: #fff; box-shadow: 0 8px 14px rgba(80,150,50,.35), inset -4px -4px 8px rgba(0,60,0,.2), inset 4px 4px 8px rgba(255,255,255,.5); }
+  .s3 .btn:hover:not(:disabled) { transform: translateY(-2px) scale(1.04); }
+  .s3 .btn:active:not(:disabled) { transform: scale(.94); }
+
+  @media (max-width: 560px) {
+    .sound { flex-wrap: wrap; justify-content: center; width: calc(100% - 24px); border-radius: 24px; }
+    .card { width: 100%; max-width: 360px; }
+  }
+</style>
+</head>
+<body>
+<div class="scene s1" id="scene">
+  <div class="blob a"></div><div class="blob b"></div><div class="blob c"></div>
+  <div class="deco d1"></div><div class="deco d2"></div><div class="deco d3"></div>
+
+  <nav class="pill picker" aria-label="스타일 선택">
+    <button data-style="s1" aria-pressed="true">글래스</button>
+    <button data-style="s2" aria-pressed="false">뉴모피즘</button>
+    <button data-style="s3" aria-pressed="false">클레이</button>
+  </nav>
+
+  <div class="card">
+    <div class="label" id="modeLabel">집중 · 25분</div>
+    <div class="cycle" id="cycle" title="4번 집중하면 긴 휴식"><i></i><i></i><i></i><i></i></div>
+    <div class="dial">
+      <div class="leaf"></div>
+      <svg viewBox="0 0 240 240"><circle class="track" cx="120" cy="120" r="108" fill="none" stroke-width="7"/><circle class="bar" cx="120" cy="120" r="108" fill="none" stroke-width="7" stroke-linecap="round"/></svg>
+      <div class="center"><div class="time" id="time">25:00</div><div class="status" id="status">시작을 누르세요</div></div>
+    </div>
+    <div class="buttons">
+      <button class="btn main" id="startBtn">시작</button>
+      <button class="btn" id="pauseBtn" disabled>일시정지</button>
+      <button class="btn" id="resetBtn">초기화</button>
+    </div>
+    <div class="today">
+      <div>오늘 완료 <b id="todayCount">0</b>번</div>
+      <div class="tomatoes" id="tomatoes"></div>
+    </div>
+  </div>
+
+  <div class="pill sound" aria-label="배경 소리">
+    <span class="icon">배경 소리</span>
+    <button data-sound="off" aria-pressed="true">끄기</button>
+    <button data-sound="rain" aria-pressed="false">빗소리</button>
+    <button data-sound="wave" aria-pressed="false">파도</button>
+    <button data-sound="hum" aria-pressed="false">잔잔한 소음</button>
+    <input type="range" id="volume" min="0" max="100" step="1" value="50" aria-label="소리 크기">
+  </div>
+</div>
+
+<script>
+  // 서버·DB·로그인 없이 브라우저 안에서만 동작합니다.
+  // 고른 스타일과 '오늘 완료 횟수'는 이 브라우저에만 저장됩니다(localStorage).
+
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  };
+
+  /* ══════ 스타일 선택 ══════ */
+  const scene = document.getElementById('scene');
+  const pickBtns = document.querySelectorAll('.picker button');
+  function setStyle(s) {
+    scene.classList.remove('s1', 's2', 's3');
+    scene.classList.add(s);
+    pickBtns.forEach(b => b.setAttribute('aria-pressed', b.dataset.style === s));
+    store.set('pomodoro-style', s);
+  }
+  pickBtns.forEach(b => b.addEventListener('click', () => setStyle(b.dataset.style)));
+  const savedStyle = store.get('pomodoro-style');
+  if (['s1', 's2', 's3'].includes(savedStyle)) setStyle(savedStyle);
+
+  /* ══════ 오늘 완료 횟수 (날짜가 바뀌면 0부터) ══════ */
+  const todayKey = () => new Date().toLocaleDateString('sv'); // YYYY-MM-DD (내 컴퓨터 날짜 기준)
+  function loadToday() {
+    try {
+      const d = JSON.parse(store.get('pomodoro-today') || '{}');
+      return d.date === todayKey() ? d.count : 0;
+    } catch (e) { return 0; }
+  }
+  let todayCount = loadToday();
+  let todayDate = todayKey();
+  function renderToday() {
+    document.getElementById('todayCount').textContent = todayCount;
+    const t = document.getElementById('tomatoes');
+    if (todayCount === 0) t.innerHTML = '<span class="empty">첫 토마토를 채워보세요</span>';
+    else t.textContent = todayCount <= 12 ? '🍅'.repeat(todayCount) : '🍅'.repeat(12) + ' +' + (todayCount - 12);
+  }
+  function addToday() {
+    if (todayDate !== todayKey()) { todayDate = todayKey(); todayCount = 0; } // 자정을 넘기면 0부터
+    todayCount = Math.max(todayCount, loadToday()) + 1;
+    store.set('pomodoro-today', JSON.stringify({ date: todayKey(), count: todayCount }));
+    renderToday();
+  }
+  renderToday();
+
+  /* ══════ 타이머 + 휴식 자동 전환 ══════
+     집중 25분 → 짧은 휴식 5분 (자동 시작) → 집중 대기
+     집중을 4번 마치면 짧은 휴식 대신 긴 휴식 15분 */
+  const MODES = {
+    focus: { min: 25, label: '집중 · 25분' },
+    short: { min: 5,  label: '짧은 휴식 · 5분' },
+    long:  { min: 15, label: '긴 휴식 · 15분' }
+  };
+  const timeEl = document.getElementById('time'), statusEl = document.getElementById('status');
+  const labelEl = document.getElementById('modeLabel'), cycleDots = document.querySelectorAll('#cycle i');
+  const bar = document.querySelector('.bar');
+  const startBtn = document.getElementById('startBtn'), pauseBtn = document.getElementById('pauseBtn'), resetBtn = document.getElementById('resetBtn');
+  const circ = 2 * Math.PI * 108;
+  bar.style.strokeDasharray = circ;
+
+  let mode = 'focus';
+  let cycleDone = 0;               // 이번 묶음(4회)에서 마친 집중 수
+  let total = MODES.focus.min * 60;
+  let remaining = total, endAt = null, id = null;
+
+  const fmt = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  function render() {
+    timeEl.textContent = fmt(remaining);
+    bar.style.strokeDashoffset = circ * (1 - remaining / total);
+    labelEl.textContent = MODES[mode].label;
+    cycleDots.forEach((d, i) => d.classList.toggle('on', i < cycleDone));
+    scene.classList.toggle('brk', mode !== 'focus');
+    document.title = id ? fmt(remaining) + (mode === 'focus' ? ' · 집중' : ' · 휴식') : '포모도로 타이머';
+  }
+  function setMode(m) {
+    mode = m; total = MODES[m].min * 60; remaining = total;
+  }
+  function stop() { clearInterval(id); id = null; pauseBtn.disabled = true; }
+  function run() {
+    endAt = Date.now() + remaining * 1000;
+    id = setInterval(tick, 250);
+    startBtn.disabled = true; pauseBtn.disabled = false;
+    startBtn.textContent = '시작';
+    statusEl.textContent = mode === 'focus' ? '집중 중' : '쉬는 중';
+    render();
+  }
+  function finish() {
+    stop();
+    beep();
+    if (mode === 'focus') {
+      addToday();
+      cycleDone++;
+      if (cycleDone >= 4) { setMode('long'); }
+      else { setMode('short'); }
+      run(); // 휴식은 바로 시작
+      statusEl.textContent = '잘했어요! 쉬는 중';
+    } else {
+      if (mode === 'long') cycleDone = 0;
+      setMode('focus');
+      startBtn.disabled = false;
+      statusEl.textContent = '휴식 끝! 시작을 누르세요';
+      render();
+    }
+  }
+  function tick() {
+    remaining = Math.max(0, Math.round((endAt - Date.now()) / 1000));
+    render();
+    if (remaining === 0) finish();
+  }
+  startBtn.onclick = () => { if (!id && remaining > 0) run(); };
+  pauseBtn.onclick = () => {
+    if (!id) return;
+    tick(); if (!id) return;
+    stop();
+    statusEl.textContent = '일시정지';
+    startBtn.disabled = false; startBtn.textContent = '계속';
+    render();
+  };
+  resetBtn.onclick = () => {      // 처음 상태(집중 25분)로
+    stop(); setMode('focus');
+    statusEl.textContent = '시작을 누르세요';
+    startBtn.disabled = false; startBtn.textContent = '시작';
+    render();
+  };
+  render();
+
+  /* ══════ 소리 (외부 파일 없이 브라우저에서 직접 만듦) ══════ */
+  let actx = null;
+  function ctx() {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    return actx;
+  }
+  function beep() {
+    try {
+      const c = ctx();
+      [0, .4, .8].forEach(t => {
+        const o = c.createOscillator(), g = c.createGain();
+        o.frequency.value = mode === 'focus' ? 880 : 660;
+        g.gain.setValueAtTime(.25, c.currentTime + t);
+        g.gain.exponentialRampToValueAtTime(.001, c.currentTime + t + .3);
+        o.connect(g); g.connect(c.destination);
+        o.start(c.currentTime + t); o.stop(c.currentTime + t + .3);
+      });
+    } catch (e) {}
+  }
+
+  /* ── 배경 소리 ── */
+  const soundBtns = document.querySelectorAll('.sound button');
+  const volumeEl = document.getElementById('volume');
+  let master = null, current = [];
+
+  function noiseBuffer(kind) {
+    const c = ctx(), len = c.sampleRate * 6, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    if (kind === 'brown') {
+      let last = 0;
+      for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; }
+    } else { // pink
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = .99886 * b0 + w * .0555179; b1 = .99332 * b1 + w * .0750759; b2 = .969 * b2 + w * .153852;
+        b3 = .8665 * b3 + w * .3104856; b4 = .55 * b4 + w * .5329522; b5 = -.7616 * b5 - w * .016898;
+        d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * .5362) * .11; b6 = w * .115926;
+      }
+    }
+    return buf;
+  }
+  function stopSound() {
+    current.forEach(n => { try { n.stop(); } catch (e) {} });
+    current = [];
+  }
+  function playSound(kind) {
+    stopSound();
+    soundBtns.forEach(b => b.setAttribute('aria-pressed', b.dataset.sound === kind));
+    if (kind === 'off') return;
+    const c = ctx();
+    if (!master) { master = c.createGain(); master.connect(c.destination); }
+    master.gain.value = volumeEl.value / 100;
+
+    const src = c.createBufferSource();
+    src.loop = true;
+    current.push(src);
+
+    if (kind === 'rain') {           // 빗소리: 고음 쪽 쏴아 소리
+      src.buffer = noiseBuffer('pink');
+      const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 450;
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 7000;
+      const g = c.createGain(); g.gain.value = .9;
+      src.connect(hp); hp.connect(lp); lp.connect(g); g.connect(master);
+    } else if (kind === 'wave') {    // 파도: 낮은 소리가 천천히 밀려왔다 빠짐
+      src.buffer = noiseBuffer('brown');
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1100;
+      const g = c.createGain(); g.gain.value = .5;
+      const lfo = c.createOscillator(); lfo.frequency.value = .09;
+      const depth = c.createGain(); depth.gain.value = .45;
+      lfo.connect(depth); depth.connect(g.gain); lfo.start(); current.push(lfo);
+      src.connect(lp); lp.connect(g); g.connect(master);
+    } else {                         // 잔잔한 소음: 낮고 부드러운 웅웅 소리
+      src.buffer = noiseBuffer('brown');
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
+      const g = c.createGain(); g.gain.value = .9;
+      src.connect(lp); lp.connect(g); g.connect(master);
+    }
+    src.start();
+  }
+  soundBtns.forEach(b => b.addEventListener('click', () => playSound(b.dataset.sound)));
+  volumeEl.addEventListener('input', () => { if (master) master.gain.value = volumeEl.value / 100; });
+</script>
+</body>
+</html>
